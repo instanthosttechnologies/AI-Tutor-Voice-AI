@@ -1,0 +1,26 @@
+# Environment & Secrets
+.env
+.env.local
+*.env
+!.env.example
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+
+# Local Databases, Logs & Confidential Handbook Data
+backend/data/*.sqlite3
+backend/data/*.sqlite3-*
+backend/logs/*.log
+backend/storage/uploads/*
+backend/storage/images/*
+backend/app/services/ingestion/jai_handbook_data.py
+backend/tests/test_local_handbook_suite.py
+
+# Node / Next.js
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/tsconfig.tsbuildinfo
