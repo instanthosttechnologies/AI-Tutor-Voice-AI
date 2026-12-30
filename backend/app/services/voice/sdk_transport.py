@@ -117,6 +117,15 @@ class BedrockSDKStreamTransport(BedrockStreamTransport):
                 "Running in offline stub mode."
             )
 
+        # Hard transport-level persistent safeguard gate: prevents direct driver/transport bypass
+        from app.db.session import SessionLocal
+        from app.services.voice.persistent_safeguards import assert_active_reservation
+        _db = SessionLocal()
+        try:
+            assert_active_reservation(_db, session_id)
+        finally:
+            _db.close()
+
         from aws_sdk_bedrock_runtime.aio.client import AsyncBedrockRuntimeClient
         from aws_sdk_bedrock_runtime.aio.config import AsyncBedrockRuntimeConfig
         from aws_sdk_bedrock_runtime.models import InvokeModelWithBidirectionalStreamOperationInput

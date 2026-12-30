@@ -99,6 +99,19 @@ def get_voice_driver(override_mock: Optional[bool] = None) -> VoiceDriver:
             "Set LIVE_TEST_APPROVED=True with authorized AWS credentials to enable live streaming."
         )
 
+    # Hard persistent safeguard gate: reject live driver if acceptance run is unauthorized/exhausted
+    from app.db.session import SessionLocal
+    from app.services.voice.persistent_safeguards import LiveSafeguardError, is_effective_mock_mode
+    db = SessionLocal()
+    try:
+        if override_mock is None and is_effective_mock_mode(db):
+            raise LiveSafeguardError(
+                "Live Amazon Nova Sonic streaming blocked by persistent acceptance safeguards "
+                "(no authorized/unexhausted acceptance run in PostgreSQL)."
+            )
+    finally:
+        db.close()
+
     from app.services.voice.nova_sonic_driver import AmazonNovaSonicDriver
 
     logger.info(

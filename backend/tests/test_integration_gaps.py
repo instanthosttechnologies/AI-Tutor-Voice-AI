@@ -67,6 +67,12 @@ def test_nova_sonic_safety_latch_blocks_unapproved_live(monkeypatch):
 def test_nova_sonic_real_driver_selected_when_approved(monkeypatch):
     monkeypatch.setattr(settings, "USE_MOCK_VOICE", False)
     monkeypatch.setattr(settings, "LIVE_TEST_APPROVED", True)
+    # Without an authorized persistent acceptance run, factory MUST still block live driver!
+    with pytest.raises(PermissionError):
+        get_voice_driver()
+    # With explicit authorized run bypass check mocked in test, returns real AmazonNovaSonicDriver
+    from app.services.voice import persistent_safeguards as ps
+    monkeypatch.setattr(ps, "is_effective_mock_mode", lambda _db: False)
     driver = get_voice_driver()
     assert isinstance(driver, AmazonNovaSonicDriver)
     assert driver.provider_name == "amazon_nova_sonic"

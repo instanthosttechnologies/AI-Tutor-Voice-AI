@@ -21,6 +21,10 @@ from app.models.tutor import (
     AssessmentResponse,
     LearningProgress,
 )
+from app.models.live_guard import (
+    LiveAcceptanceRun,
+    LiveAcceptanceSession,
+)
 
 __all__ = [
     "Document",
@@ -42,4 +46,6 @@ __all__ = [
     "AssessmentQuestion",
     "AssessmentResponse",
     "LearningProgress",
+    "LiveAcceptanceRun",
+    "LiveAcceptanceSession",
 ]

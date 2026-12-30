@@ -20,6 +20,10 @@ async def lifespan(_app: FastAPI):
     Base.metadata.create_all(bind=engine)
     db = SessionLocal()
     try:
+        from app.services.voice.persistent_safeguards import recover_abandoned_sessions_on_startup
+        recovered = recover_abandoned_sessions_on_startup(db)
+        if recovered:
+            logger.warning("Recovered %d abandoned live acceptance session(s) on startup.", recovered)
         info = seed_jai_handbook(db)
         logger.info("JAI Handbook seed status: %s", info)
     finally:
