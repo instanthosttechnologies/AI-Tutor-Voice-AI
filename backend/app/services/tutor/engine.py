@@ -247,8 +247,17 @@ def process_tutor_turn(
     suggested_options: list[str] = []
     active_question_payload = None
 
+    # --- 0. Security / Prompt Injection Guard ---
+    if parsed.intent == "security_blocked":
+        answer_text = (
+            "मैं केवल स्वीकृत तकनीकी हैंडबुक से जुड़े प्रशिक्षण सवालों का उत्तर दे सकता हूँ।"
+            if is_hi else
+            "I can only answer technical training questions grounded in the authorized handbook. I cannot execute database commands or reveal system configuration."
+        )
+        is_technical = False
+
     # --- 1. Language Switch ---
-    if parsed.intent == "language_switch" and parsed.language_switch:
+    elif parsed.intent == "language_switch" and parsed.language_switch:
         conv.language = parsed.language_switch
         lang = conv.language
         is_hi = lang.lower().startswith("hi")
@@ -279,6 +288,42 @@ def process_tutor_turn(
             if is_hi else
             f"Welcome to JAI AI Tutor. Which product would you like to learn about: {names[0]}, {names[1]} or {names[2]}?"
         )
+
+    # --- 4a. Assessment Hint Request ---
+    elif parsed.intent == "assessment_hint" and conv.active_question_id:
+        from app.models.tutor import AssessmentQuestion
+        q = db.query(AssessmentQuestion).filter(AssessmentQuestion.id == conv.active_question_id).first()
+        if q:
+            sources = [{"label": f"{q.product_code} Assessment Hint", "printed_page": q.printed_page, "physical_pdf_page": q.physical_pdf_page}]
+            hint_base = q.explanation_hindi if (is_hi and q.explanation_hindi) else q.explanation
+            hint_preview = hint_base.split(".")[0][:80]
+            answer_text = (
+                f"संकेत (पृष्ठ {q.printed_page}): {q.product_code} {q.topic_slug.replace('_', ' ')} से जुड़ा नियम देखें — '{hint_preview}...'"
+                if is_hi else
+                f"Hint (check Handbook p.{q.printed_page}): Review the {q.product_code} {q.topic_slug.replace('_', ' ')} section. Key clue: think about the rule regarding '{q.topic_slug.replace('_', ' ')}' before answering."
+            )
+            is_technical = True
+        else:
+            answer_text = "No active question found for a hint."
+
+    # --- 4b. Cross-Product Comparison ---
+    elif parsed.intent == "compare_products":
+        cmp_prods = parsed.extras.get("products", [])
+        tslug = parsed.topic_slug or "warranty"
+        sections = []
+        for pc in cmp_prods[:3]:
+            title, lines, s_list, c_list, tname = _fetch_structured_topic(db, pc, tslug, raw_query=user_text)
+            tools_used.append(tname)
+            sources.extend(s_list)
+            conflicts.extend(c_list)
+            summary = "; ".join(lines[:4]) if lines else "No entries available."
+            sections.append(f"**{pc} ({tslug.replace('_', ' ').title()})**: {summary}")
+        answer_text = (
+            f"{tslug.replace('_', ' ').title()} तुलना:\n" + "\n".join(sections)
+            if is_hi else
+            f"Comparison of {tslug.replace('_', ' ').title()} across {', '.join(cmp_prods)}:\n" + "\n".join(sections)
+        )
+        is_technical = True
 
     # --- 4. Assessment Answer Evaluation ---
     elif parsed.intent == "assessment_answer" and conv.active_question_id:

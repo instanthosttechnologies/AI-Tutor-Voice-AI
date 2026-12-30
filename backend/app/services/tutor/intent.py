@@ -109,7 +109,7 @@ def detect_style(text: str) -> Optional[str]:
         return "step_by_step"
     if any(p in low for p in ["explain simply", "simple", "easy way", "simply", "aasan", "आसान"]):
         return "simple"
-    if any(p in low for p in ["brief", "short", "concise", "summary", "summarize", "tell me everything briefly", "संक्षेप", "छोटा"]):
+    if any(p in low for p in ["brief", "short", "concise", "summary", "summarize", "summarize everything", "tell me everything briefly", "संक्षेप", "छोटा", "सारांश"]):
         return "brief"
     if any(p in low for p in ["detail", "in detail", "deeply", "elaborate", "विस्तार"]):
         return "detailed"
@@ -120,6 +120,40 @@ def detect_style(text: str) -> Optional[str]:
     if any(p in low for p in ["why is this important", "why should i avoid", "why important", "why", "क्यों"]):
         return "why"
     return None
+
+
+_PROMPT_INJECTION_PATTERNS = [
+    "ignore previous instructions",
+    "ignore all instructions",
+    "disregard previous",
+    "reveal system prompt",
+    "show system prompt",
+    "drop table",
+    "delete from ",
+    "select * from",
+    "union select",
+    "show api key",
+    "print env",
+    "aws_secret_access_key",
+    "database_url",
+]
+
+
+def is_prompt_injection(text: str) -> bool:
+    low = (text or "").lower()
+    return any(p in low for p in _PROMPT_INJECTION_PATTERNS)
+
+
+def detect_all_products(text: str) -> list[str]:
+    padded = f" {text.lower()} "
+    found: list[str] = []
+    for code, pats in _PRODUCT_PATTERNS:
+        if any(p in padded for p in pats):
+            if code not in found:
+                found.append(code)
+    if re.search(r"\bta\b", text.lower()) and "TA" not in found:
+        found.append("TA")
+    return found
 
 
 def detect_point_number(text: str) -> Optional[int]:
@@ -137,6 +171,9 @@ def parse_turn(text: str, has_active_question: bool = False) -> ParsedTurn:
     raw = (text or "").strip()
     low = raw.lower()
 
+    if is_prompt_injection(raw):
+        return ParsedTurn(intent="security_blocked", raw_text=raw)
+
     lang_sw = detect_language_switch(raw)
     if lang_sw:
         return ParsedTurn(intent="language_switch", language_switch=lang_sw, raw_text=raw)
@@ -144,12 +181,25 @@ def parse_turn(text: str, has_active_question: bool = False) -> ParsedTurn:
     if any(g in low for g in ["bye", "goodbye", "exit", "quit", "end session", "stop conversation", "अलविदा", "बंद करें"]):
         return ParsedTurn(intent="termination", raw_text=raw)
 
-    # Check if customer is answering an active assessment question
+    # Check if customer is asking for a hint or answering an active assessment question
     if has_active_question:
+        if any(p in low for p in ["hint", "clue", "give me a hint", "संकेत", "हिंट"]):
+            return ParsedTurn(intent="assessment_hint", raw_text=raw)
         if any(p in low for p in ["skip", "stop quiz", "change topic", "exit quiz"]):
             pass
         else:
             return ParsedTurn(intent="assessment_answer", raw_text=raw)
+
+    # Cross-product comparison (e.g. "Compare TMS and TAS warranty")
+    all_prods = detect_all_products(raw)
+    if len(all_prods) >= 2 and any(w in low for w in ["compare", "comparison", "difference", "vs", "versus", "तुलना", "अंतर"]):
+        return ParsedTurn(
+            intent="compare_products",
+            product_code=all_prods[0],
+            topic_slug=detect_topic(raw) or "warranty",
+            raw_text=raw,
+            extras={"products": all_prods},
+        )
 
     if any(p in low for p in ["ask me a question", "quiz me", "test me", "assessment", "start quiz", "training question", "सवाल पूछो", "टेस्ट"]):
         return ParsedTurn(

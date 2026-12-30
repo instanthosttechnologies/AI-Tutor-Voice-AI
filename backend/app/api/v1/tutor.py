@@ -219,14 +219,25 @@ def get_progress(session_id: str, db: Session = Depends(get_db)):
     }
 
 
+MAX_UPLOAD_BYTES = 50 * 1024 * 1024  # 50 MB safety cap
+
+
 @router.post("/documents/upload")
 def upload_document(file: UploadFile = File(...), version: str = "uploaded", db: Session = Depends(get_db)):
-    if not (file.filename or "").lower().endswith(".pdf"):
-        raise HTTPException(status_code=400, detail="Only PDF files are supported.")
+    raw_name = Path(file.filename or "").name
+    if not raw_name or ".." in raw_name or not raw_name.lower().endswith(".pdf"):
+        raise HTTPException(status_code=400, detail="Only valid PDF files are supported.")
+    data = file.file.read(MAX_UPLOAD_BYTES + 1)
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="Uploaded PDF exceeds 50 MB size limit.")
+    if not data.startswith(b"%PDF-"):
+        raise HTTPException(status_code=400, detail="File content does not match valid PDF signature.")
     upload_dir = Path(settings.UPLOAD_DIR)
     upload_dir.mkdir(parents=True, exist_ok=True)
-    dest = upload_dir / Path(file.filename).name
-    with dest.open("wb") as f:
-        shutil.copyfileobj(file.file, f)
+    safe_name = "".join(ch for ch in raw_name if ch.isalnum() or ch in ("_", "-", "."))
+    dest = (upload_dir / safe_name).resolve()
+    if upload_dir.resolve() not in dest.parents:
+        raise HTTPException(status_code=400, detail="Invalid upload destination path.")
+    dest.write_bytes(data)
     result = ingest_pdf_document(db, dest, title=dest.stem, version=version)
     return result
