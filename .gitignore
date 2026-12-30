@@ -9,6 +9,7 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .venv/
+.venv*/
 
 # Local Databases, Logs & Confidential Handbook Data
 backend/data/*.sqlite3

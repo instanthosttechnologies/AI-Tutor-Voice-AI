@@ -65,102 +65,148 @@ def ingest_pdf_document(
     version: str = "uploaded",
     doc_code: Optional[str] = None,
     extract_images: bool = False,
+    force: bool = False,
 ) -> Dict[str, Any]:
-    """Ingests any technical PDF document into `documents` and `knowledge_chunks`."""
+    """Ingests any technical PDF document into `documents` and `knowledge_chunks`.
+
+    Safety guarantees:
+    - SHA-256 checksum deduplication skips identical uploads unless `force=True`.
+    - Parses & validates the replacement PDF BEFORE deleting any existing document/chunks.
+    - Rolls back the database transaction on any failure so existing data is never lost.
+    """
     path = Path(pdf_path)
     if not path.exists():
         raise FileNotFoundError(f"PDF file not found: {path}")
 
     raw_bytes = path.read_bytes()
+    if not raw_bytes.startswith(b"%PDF-"):
+        raise ValueError(f"Invalid PDF signature: {path.name}")
     checksum = hashlib.sha256(raw_bytes).hexdigest()
 
+    existing = db.query(Document).filter(Document.checksum == checksum).first()
+    if existing and not force:
+        existing_chunks = db.query(KnowledgeChunk).filter(KnowledgeChunk.document_id == existing.id).count()
+        return {
+            "status": "duplicate_skipped",
+            "document_id": existing.id,
+            "title": existing.title,
+            "version": existing.version,
+            "checksum": checksum,
+            "total_pdf_pages": existing.total_pdf_pages,
+            "chunks_created": 0,
+            "existing_chunks": existing_chunks,
+            "images_saved": 0,
+            "flagged_pages": [],
+        }
+
+    # Open & validate PDF BEFORE mutating database state
     import fitz  # PyMuPDF
 
     pdf = fitz.open(str(path))
     total_pages = len(pdf)
-    doc = Document(
-        title=title or path.stem,
-        doc_code=doc_code or f"DOC-{checksum[:8]}",
-        version=version,
-        source_filename=path.name,
-        total_pdf_pages=total_pages,
-        checksum=checksum,
-        is_active=True,
-        ingestion_notes=f"Ingested via PyMuPDF pipeline from {path.name}",
-    )
-    db.add(doc)
-    db.flush()
+    if total_pages == 0:
+        pdf.close()
+        raise ValueError(f"PDF contains zero pages: {path.name}")
 
     flagged_pages: list[dict[str, Any]] = []
-    chunks_created = 0
+    parsed_pages: list[dict[str, Any]] = []
     images_saved = 0
 
-    img_dir = Path(settings.IMAGE_STORAGE_DIR) / f"doc_{doc.id}"
-    if extract_images:
-        img_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        for idx, page in enumerate(pdf, start=1):
+            text = page.get_text("text") or ""
+            if len(text.strip()) < 40:
+                try:
+                    import pytesseract
+                    from PIL import Image
+                    import io
+                    pix = page.get_pixmap(dpi=180)
+                    img = Image.open(io.BytesIO(pix.tobytes("png")))
+                    ocr_text = pytesseract.image_to_string(img)
+                    if len(ocr_text.strip()) > len(text.strip()):
+                        text = ocr_text
+                except Exception:
+                    flagged_pages.append({"physical_pdf_page": idx, "reason": "Sparse text; manual visual/OCR review required."})
 
-    for idx, page in enumerate(pdf, start=1):
-        text = page.get_text("text") or ""
-        if len(text.strip()) < 40:
-            # OCR fallback if pytesseract + PIL available
-            try:
-                import pytesseract
-                from PIL import Image
-                import io
-                pix = page.get_pixmap(dpi=180)
-                img = Image.open(io.BytesIO(pix.tobytes("png")))
-                ocr_text = pytesseract.image_to_string(img)
-                if len(ocr_text.strip()) > len(text.strip()):
-                    text = ocr_text
-            except Exception:
-                flagged_pages.append({"physical_pdf_page": idx, "reason": "Sparse text; manual visual/OCR review required."})
+            m_printed = _PRINTED_PAGE_RE.search(text)
+            printed_page = m_printed.group(1) if m_printed else str(idx)
+            product_code = _classify_product(text)
+            topic_slug = _classify_topic(text)
+            numeric_specs = ", ".join(sorted(set(_NUMERIC_SPEC_RE.findall(text))))
+            content = re.sub(r"\n{3,}", "\n\n", text).strip() or f"[Image/Diagram page — physical PDF page {idx}]"
+            parsed_pages.append({
+                "idx": idx,
+                "printed_page": printed_page,
+                "product_code": product_code,
+                "topic_slug": topic_slug,
+                "numeric_specs": numeric_specs or None,
+                "content": content,
+            })
+
+        if existing and force:
+            db.query(KnowledgeChunk).filter(KnowledgeChunk.document_id == existing.id).delete()
+            db.delete(existing)
+            db.flush()
+
+        doc = Document(
+            title=title or path.stem,
+            doc_code=doc_code or f"DOC-{checksum[:8]}",
+            version=version,
+            source_filename=path.name,
+            total_pdf_pages=total_pages,
+            checksum=checksum,
+            is_active=True,
+            ingestion_notes=f"Ingested via PyMuPDF pipeline from {path.name}",
+        )
+        db.add(doc)
+        db.flush()
 
         if extract_images:
-            for img_i, img_info in enumerate(page.get_images(full=True), start=1):
-                try:
-                    xref = img_info[0]
-                    base_img = pdf.extract_image(xref)
-                    ext = base_img.get("ext", "png")
-                    out_file = img_dir / f"p{idx}_img{img_i}.{ext}"
-                    out_file.write_bytes(base_img["image"])
-                    images_saved += 1
-                except Exception:
-                    pass
+            img_dir = Path(settings.IMAGE_STORAGE_DIR) / f"doc_{doc.id}"
+            img_dir.mkdir(parents=True, exist_ok=True)
+            for idx, page in enumerate(pdf, start=1):
+                for img_i, img_info in enumerate(page.get_images(full=True), start=1):
+                    try:
+                        xref = img_info[0]
+                        base_img = pdf.extract_image(xref)
+                        ext = base_img.get("ext", "png")
+                        (img_dir / f"p{idx}_img{img_i}.{ext}").write_bytes(base_img["image"])
+                        images_saved += 1
+                    except Exception:
+                        pass
 
-        m_printed = _PRINTED_PAGE_RE.search(text)
-        printed_page = m_printed.group(1) if m_printed else str(idx)
-        product_code = _classify_product(text)
-        topic_slug = _classify_topic(text)
-        numeric_specs = ", ".join(sorted(set(_NUMERIC_SPEC_RE.findall(text))))
+        chunks_created = 0
+        for pdata in parsed_pages:
+            chunk = KnowledgeChunk(
+                document_id=doc.id,
+                document_version=version,
+                product_code=pdata["product_code"],
+                topic_slug=pdata["topic_slug"],
+                chunk_type="table" if pdata["topic_slug"] in ("torque", "preventive_maintenance", "maintenance_check_points", "warranty") else "text",
+                title=f"{pdata['product_code']} — {pdata['topic_slug'].replace('_', ' ').title()} (p.{pdata['printed_page']})",
+                content=pdata["content"],
+                numeric_values=pdata["numeric_specs"],
+                printed_page=pdata["printed_page"],
+                physical_pdf_page=pdata["idx"],
+                embedding_model=embedding_service.model_label,
+                embedding=embedding_service.embed_text(f"{pdata['product_code']} {pdata['topic_slug']} {pdata['content']}"),
+                metadata_json={"source_filename": path.name, "checksum": checksum},
+            )
+            db.add(chunk)
+            chunks_created += 1
 
-        content = re.sub(r"\n{3,}", "\n\n", text).strip()
-        if not content:
-            content = f"[Image/Diagram page — physical PDF page {idx}]"
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        pdf.close()
 
-        chunk = KnowledgeChunk(
-            document_id=doc.id,
-            document_version=version,
-            product_code=product_code,
-            topic_slug=topic_slug,
-            chunk_type="table" if topic_slug in ("torque", "preventive_maintenance", "maintenance_check_points", "warranty") else "text",
-            title=f"{product_code} — {topic_slug.replace('_', ' ').title()} (p.{printed_page})",
-            content=content,
-            numeric_values=numeric_specs or None,
-            printed_page=printed_page,
-            physical_pdf_page=idx,
-            embedding_model=embedding_service.model_label,
-            embedding=embedding_service.embed_text(f"{product_code} {topic_slug} {content}"),
-            metadata_json={"source_filename": path.name, "checksum": checksum},
-        )
-        db.add(chunk)
-        chunks_created += 1
-
-    pdf.close()
-    db.commit()
     return {
         "document_id": doc.id,
         "title": doc.title,
         "version": doc.version,
+        "checksum": checksum,
         "total_pdf_pages": total_pages,
         "chunks_created": chunks_created,
         "images_saved": images_saved,
