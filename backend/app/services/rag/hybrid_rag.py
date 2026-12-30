@@ -37,28 +37,65 @@ def hybrid_search_chunks(
     topic_slug: Optional[str] = None,
     top_k: int = 5,
 ) -> List[Dict[str, Any]]:
-    """Executes metadata-filtered semantic + keyword Hybrid RAG search over `knowledge_chunks`."""
-    q = db.query(KnowledgeChunk)
-    if product_code:
-        q = q.filter(KnowledgeChunk.product_code.in_([product_code.upper(), "GENERAL"]))
-    if topic_slug:
-        q = q.filter(KnowledgeChunk.topic_slug == topic_slug)
+    """Executes metadata-filtered semantic + keyword Hybrid RAG search over `knowledge_chunks`.
 
-    candidates = q.all()
-    if not candidates and (product_code or topic_slug):
-        # Relax topic filter first, then product filter
-        q2 = db.query(KnowledgeChunk)
-        if product_code:
-            q2 = q2.filter(KnowledgeChunk.product_code.in_([product_code.upper(), "GENERAL"]))
-        candidates = q2.all()
-    if not candidates:
-        candidates = db.query(KnowledgeChunk).all()
-
+    Uses native pgvector cosine distance (`<=>`) on PostgreSQL, and exact numpy cosine
+    similarity on SQLite for isolated offline tests.
+    """
     q_vec = embedding_service.embed_text(query)
+    is_pg = db.bind is not None and db.bind.dialect.name == "postgresql"
+
+    def _base_filter(stmt):
+        if product_code:
+            stmt = stmt.filter(KnowledgeChunk.product_code.in_([product_code.upper(), "GENERAL"]))
+        if topic_slug:
+            stmt = stmt.filter(KnowledgeChunk.topic_slug == topic_slug)
+        return stmt
+
+    if is_pg:
+        from sqlalchemy import text as _sql_text
+
+        qvec_literal = "[" + ",".join(f"{float(x):.6f}" for x in q_vec) + "]"
+        dist_sql = _sql_text("embedding <=> CAST(:qvec AS vector) AS cosine_dist")
+        order_sql = _sql_text("cosine_dist ASC")
+        rows = (
+            _base_filter(
+                db.query(KnowledgeChunk, dist_sql)
+                .filter(KnowledgeChunk.embedding.is_not(None))
+            )
+            .params(qvec=qvec_literal)
+            .order_by(order_sql)
+            .limit(max(top_k * 4, 20))
+            .all()
+        )
+        if not rows and (product_code or topic_slug):
+            q2 = db.query(KnowledgeChunk, dist_sql).filter(KnowledgeChunk.embedding.is_not(None))
+            if product_code:
+                q2 = q2.filter(KnowledgeChunk.product_code.in_([product_code.upper(), "GENERAL"]))
+            rows = q2.params(qvec=qvec_literal).order_by(order_sql).limit(max(top_k * 4, 20)).all()
+        if not rows:
+            rows = (
+                db.query(KnowledgeChunk, dist_sql)
+                .filter(KnowledgeChunk.embedding.is_not(None))
+                .params(qvec=qvec_literal)
+                .order_by(order_sql)
+                .limit(max(top_k * 4, 20))
+                .all()
+            )
+        candidates_with_sim = [(c, max(0.0, 1.0 - float(d)) if d is not None else 0.0) for c, d in rows]
+    else:
+        candidates = _base_filter(db.query(KnowledgeChunk)).all()
+        if not candidates and (product_code or topic_slug):
+            q2 = db.query(KnowledgeChunk)
+            if product_code:
+                q2 = q2.filter(KnowledgeChunk.product_code.in_([product_code.upper(), "GENERAL"]))
+            candidates = q2.all()
+        if not candidates:
+            candidates = db.query(KnowledgeChunk).all()
+        candidates_with_sim = [(c, cosine_similarity(q_vec, c.embedding)) for c in candidates]
 
     scored: list[tuple[float, Dict[str, Any]]] = []
-    for c in candidates:
-        vec_sim = cosine_similarity(q_vec, c.embedding)
+    for c, vec_sim in candidates_with_sim:
         kw_sim = _keyword_score(query, f"{c.title} {c.numeric_values or ''} {c.content}")
         meta_boost = 0.12 if (product_code and c.product_code == product_code.upper()) else 0.0
         if topic_slug and c.topic_slug == topic_slug:

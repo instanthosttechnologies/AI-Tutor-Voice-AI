@@ -133,7 +133,7 @@ class EmbeddingService:
             from sentence_transformers import SentenceTransformer
             _ST_MODEL_CACHE[model_name] = SentenceTransformer(model_name)
         model = _ST_MODEL_CACHE[model_name]
-        vec = model.encode(text, normalize_embeddings=True)
+        vec = model.encode(canonicalize_bilingual(text), normalize_embeddings=True)
         return [round(float(x), 6) for x in vec]
 
     def embed_batch(self, texts: Iterable[str]) -> List[List[float]]:

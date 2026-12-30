@@ -129,9 +129,17 @@ npm run dev
 
 ### Database Migrations (PostgreSQL + pgvector)
 ```bash
+# Generic local development & testing database configuration:
+# DATABASE_URL=postgresql+psycopg2://tutor_app:YOUR_PASSWORD@127.0.0.1:5432/ai_tutor_dev
+# TEST_DATABASE_URL=postgresql+psycopg2://tutor_app:YOUR_PASSWORD@127.0.0.1:5432/ai_tutor_test
+# EMBEDDING_PROVIDER=sentence_transformer
+# EMBEDDING_DIM=384
+
 cd backend
 alembic upgrade head
 ```
+
+> **Optional Helper:** On Windows with PostgreSQL 18 + `pgvector 1.0.0`, run `scripts/configure_backend_env.ps1` to securely prompt for your local admin password, enable `pgvector` in both databases, provision a dedicated **non-superuser** role, and generate gitignored `backend/.env`.
 
 > **Note:** Proprietary technical handbook datasets are intentionally excluded from this repository. Supply your own authorized PDF manual via `POST /api/v1/documents/upload` or configure a local dataset seeder outside version control.
 
@@ -156,15 +164,16 @@ Key backend variables:
 
 ### Implemented & Verified
 - FastAPI backend, 19-table SQLAlchemy schema, and Alembic migrations
+- **Native PostgreSQL 18 + `pgvector 1.0.0`** verified with dedicated non-superuser role, `VECTOR(384)` columns, and parameterized `<=>` cosine distance queries (plus automatic SQLite fallback for isolated offline tests)
 - Reusable PyMuPDF PDF ingestion pipeline
-- Multilingual Sentence Transformers (`paraphrase-multilingual-MiniLM-L12-v2`) embedding integration and Hybrid RAG engine
+- Multilingual Sentence Transformers (`paraphrase-multilingual-MiniLM-L12-v2`, 384-d) with bilingual canonicalization and singleton model caching
+- Hybrid RAG engine combining native `pgvector` cosine search, keyword scoring, and metadata filtering
 - 12 controlled knowledge tools, intent parser, clarification engine, adaptive teaching engine, validation gate, and interactive assessment mode
-- Amazon Nova Sonic bidirectional driver integration behind safety latches
+- Amazon Nova Sonic bidirectional driver integration behind safety latches (`USE_MOCK_VOICE=true`, `LIVE_TEST_APPROVED=false`)
 - Responsive Next.js + React + TypeScript voice-first frontend (production build verified)
 - Bilingual English and Hindi functionality preserved end-to-end
 
 ### Pending Integration & Verification
-- Live **PostgreSQL 18 + pgvector** database cutover (requires local DB credentials and installed `pgvector` binaries)
 - Authorized live **Amazon Nova Sonic** speech-to-speech AWS acceptance testing
 - Archival ingestion of a full production PDF manual in the target deployment environment
 
