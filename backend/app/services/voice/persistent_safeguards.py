@@ -298,9 +298,39 @@ def is_effective_mock_mode(db: Session, run_id: str = DEFAULT_RUN_ID) -> bool:
 
 
 def assert_active_reservation(db: Session, session_id: str) -> None:
-    """Hard transport-level gate so direct driver/transport calls cannot bypass safeguards."""
-    row = db.query(LiveAcceptanceSession).filter(LiveAcceptanceSession.session_id == session_id).first()
-    if row is None or row.status not in ("reserved", "active"):
+    """Hard single-use transport gate: atomically consumes a `reserved` row -> `active`
+    so one reservation can NEVER authorize multiple concurrent or sequential streams.
+    """
+    q = db.query(LiveAcceptanceSession).filter(LiveAcceptanceSession.session_id == session_id)
+    if db.bind is not None and db.bind.dialect.name == "postgresql":
+        q = q.with_for_update()
+    row = q.first()
+    if row is None or row.status != "reserved":
         raise LiveSafeguardError(
-            f"Direct AWS transport blocked: session '{session_id}' has no active safeguard reservation."
+            f"Direct AWS transport blocked: session '{session_id}' has no unused 'reserved' safeguard slot."
         )
+    row.status = "active"
+    row.started_at = _utc_now()
+    run = _lock_run_query(db, row.run_id).first()
+    if run is not None:
+        run.started_sessions += 1
+    db.commit()
+
+
+async def run_stream_with_deadline(db: Session, session_id: str, stream_coro, max_seconds: float = 180.0):
+    """Actively cancels an ongoing stream coroutine if it exceeds the configured deadline."""
+    import asyncio
+    try:
+        return await asyncio.wait_for(stream_coro, timeout=max_seconds)
+    except asyncio.TimeoutError:
+        finalize_live_session(
+            db,
+            session_id,
+            status="timeout",
+            duration_seconds=max_seconds,
+            error_message=f"Stream actively cancelled after {max_seconds}s deadline.",
+        )
+        raise LiveSafeguardError(f"Live stream '{session_id}' exceeded {max_seconds}s deadline and was cancelled.")
+    except Exception as exc:
+        finalize_live_session(db, session_id, status="failed", error_message=str(exc))
+        raise

@@ -168,6 +168,39 @@ def test_17_budget_exhaustion_blocks_further_sessions(guard_db):
         authorize_and_reserve_live_session(guard_db, "s-bud", run_id="bud-run", require_env_flags=False)
 
 
+def test_19_single_use_reservation_blocks_second_stream(guard_db):
+    _authorize(guard_db, "single-run")
+    authorize_and_reserve_live_session(guard_db, "s-single", run_id="single-run", require_env_flags=False)
+    # First open_stream consumes reserved -> active
+    assert_active_reservation(guard_db, "s-single")
+    # Second attempt using the SAME reservation MUST fail
+    with pytest.raises(LiveSafeguardError, match="unused"):
+        assert_active_reservation(guard_db, "s-single")
+
+
+def test_20_deadline_actively_cancels_ongoing_stream(guard_db):
+    from app.services.voice.persistent_safeguards import run_stream_with_deadline
+    _authorize(guard_db, "dl-run")
+    authorize_and_reserve_live_session(guard_db, "s-dl", run_id="dl-run", require_env_flags=False)
+
+    cancelled = {"flag": False}
+
+    async def _slow_stream():
+        try:
+            await asyncio.sleep(5.0)
+        except asyncio.CancelledError:
+            cancelled["flag"] = True
+            raise
+
+    with pytest.raises(LiveSafeguardError, match="deadline"):
+        asyncio.run(run_stream_with_deadline(guard_db, "s-dl", _slow_stream(), max_seconds=0.05))
+
+    assert cancelled["flag"] is True
+    row = guard_db.query(LiveAcceptanceSession).filter_by(session_id="s-dl").one()
+    assert row.status == "timeout"
+    assert row.cleanup_status == "cleaned"
+
+
 def test_18_live_postgres_restart_persistence():
     if not settings.DATABASE_URL.startswith("postgresql"):
         pytest.skip("PostgreSQL not configured")
