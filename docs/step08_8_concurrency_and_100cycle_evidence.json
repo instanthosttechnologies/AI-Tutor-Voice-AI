@@ -1,0 +1,68 @@
+{
+  "mode": "offline_mock",
+  "guest_session_concurrency": {
+    "concurrency_1": {
+      "requested": 1,
+      "succeeded": 1,
+      "failed": 0,
+      "latency": {
+        "count": 1,
+        "min_ms": 359.0,
+        "median_ms": 359.0,
+        "p95_ms": 359.0,
+        "max_ms": 359.0
+      },
+      "sample_errors": []
+    },
+    "concurrency_5": {
+      "requested": 5,
+      "succeeded": 5,
+      "failed": 0,
+      "latency": {
+        "count": 5,
+        "min_ms": 31.0,
+        "median_ms": 31.0,
+        "p95_ms": 31.0,
+        "max_ms": 31.0
+      },
+      "sample_errors": []
+    },
+    "concurrency_10": {
+      "requested": 10,
+      "succeeded": 10,
+      "failed": 0,
+      "latency": {
+        "count": 10,
+        "min_ms": 47.0,
+        "median_ms": 62.0,
+        "p95_ms": 62.0,
+        "max_ms": 62.0
+      },
+      "sample_errors": []
+    },
+    "ws_concurrency_20": {
+      "requested": 20,
+      "succeeded": 20,
+      "failed": 0,
+      "latency": {
+        "count": 20,
+        "min_ms": 234.0,
+        "median_ms": 234.0,
+        "p95_ms": 250.0,
+        "max_ms": 250.0
+      }
+    }
+  },
+  "sequential_100_cycles": {
+    "requested": 100,
+    "succeeded": 100,
+    "failed": 0,
+    "latency": {
+      "count": 100,
+      "min_ms": 0.0,
+      "median_ms": 0.0,
+      "p95_ms": 16.0,
+      "max_ms": 16.0
+    }
+  }
+}

@@ -1,0 +1,76 @@
+{
+  "session_id": "live_s085_multi_db4fa2ee",
+  "run_id": "step08_5_hindi_hinglish_live",
+  "attempt_number": 2,
+  "model_id": "amazon.nova-2-sonic-v1:0",
+  "region": "us-east-1",
+  "profile": "ai-tutor-novasonic",
+  "voice_id": "arjun",
+  "input_method": "send_text_input (no native local Hindi SAPI TTS on Windows host)",
+  "status": "completed",
+  "error": null,
+  "audio_bytes_out": 259200,
+  "audio_duration_s": 5.4,
+  "first_event_ms": 2797.0,
+  "first_audio_ms": 5297.0,
+  "turn_metrics": [
+    {
+      "turn": 1,
+      "language": "hi-IN",
+      "prompt": "ट्रेलर एयर सस्पेंशन की नियमित जांच कैसे करनी चाहिए? कृपया संक्षिप्त और आसान हिंदी में बताइए।",
+      "first_audio_ms": 2500.0,
+      "audio_bytes_out": 46080,
+      "audio_duration_s": 0.96,
+      "byte_offset_start": 0,
+      "byte_offset_end": 46080,
+      "elapsed_s": 6.97
+    },
+    {
+      "turn": 2,
+      "language": "hinglish",
+      "prompt": "Isko workshop me daily check karte waqt sabse important do safety points kaunse hain?",
+      "first_audio_ms": 1047.0,
+      "audio_bytes_out": 19200,
+      "audio_duration_s": 0.4,
+      "byte_offset_start": 46080,
+      "byte_offset_end": 65280,
+      "elapsed_s": 4.47
+    },
+    {
+      "turn": 3,
+      "language": "en-IN",
+      "prompt": "Now summarize those two points in one short English sentence.",
+      "first_audio_ms": 8172.0,
+      "audio_bytes_out": 193920,
+      "audio_duration_s": 4.04,
+      "byte_offset_start": 65280,
+      "byte_offset_end": 259200,
+      "elapsed_s": 18.73
+    }
+  ],
+  "tool_calls": [],
+  "transcripts": [
+    {
+      "turn": 1,
+      "role": "user",
+      "is_final": true,
+      "text": "ट्रेलर एयर सस्पेंशन की नियमित जांच कैसे करनी चाहिए? कृपया संक्षिप्त और आसान हिंदी में बताइए।",
+      "ts_ms": 2797.0
+    },
+    {
+      "turn": 2,
+      "role": "user",
+      "is_final": true,
+      "text": "Isko workshop me daily check karte waqt sabse important do safety points kaunse hain?",
+      "ts_ms": 9766.0
+    },
+    {
+      "turn": 3,
+      "role": "user",
+      "is_final": true,
+      "text": "Now summarize those two points in one short English sentence.",
+      "ts_ms": 14235.0
+    }
+  ],
+  "elapsed_s": 32.99
+}

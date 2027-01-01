@@ -243,13 +243,28 @@ def acc_db():
 
 @pytest.fixture(scope="module")
 def acc_client(acc_db):
+    import app.api.v1.voice_ws as voice_ws_mod
+
+    class _NoCloseSession:
+        def __init__(self, session):
+            self._s = session
+        def __getattr__(self, name):
+            return getattr(self._s, name)
+        def close(self):
+            pass
+
     def _override():
         yield acc_db
 
+    orig_session_local = voice_ws_mod.SessionLocal
+    voice_ws_mod.SessionLocal = lambda: _NoCloseSession(acc_db)
     app.dependency_overrides[get_db] = _override
-    with TestClient(app) as c:
-        yield c
-    app.dependency_overrides.clear()
+    try:
+        with TestClient(app) as c:
+            yield c
+    finally:
+        voice_ws_mod.SessionLocal = orig_session_local
+        app.dependency_overrides.clear()
 
 
 # --- 1. Product Isolation & All 3 Categories (15 scenarios) ---

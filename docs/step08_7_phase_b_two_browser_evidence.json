@@ -1,0 +1,16 @@
+{
+  "method": "Two isolated Chrome Target.createBrowserContext instances",
+  "distinct_sessions": true,
+  "ctx_a_create_status": 200,
+  "ctx_b_create_status": 200,
+  "cookie_hidden_from_js_ctx_a": true,
+  "cookie_hidden_from_js_ctx_b": true,
+  "cross_ticket_a_on_b": 403,
+  "cross_ticket_b_on_a": 403,
+  "cross_end_a_on_b": 403,
+  "end_a_status": 200,
+  "session_b_alive_after_a_end_ticket_status": 200,
+  "session_a_ticket_after_revoke_status": 403,
+  "end_b_status": 200,
+  "all_pass": true
+}

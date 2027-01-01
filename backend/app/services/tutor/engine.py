@@ -14,9 +14,10 @@ import time
 from typing import Any, Dict, List, Optional
 from sqlalchemy.orm import Session
 
-from app.models.tutor import Conversation, ConversationMessage, LearningProgress
+from app.models.tutor import Conversation, LearningProgress
 from app.services.tutor import tools
 from app.services.tutor.intent import parse_turn
+from app.services.tutor.transcript_crypto import add_conversation_message
 from app.services.tutor.validator import validate_technical_answer
 
 
@@ -565,26 +566,24 @@ def process_tutor_turn(
     latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
 
     conv.last_answer_text = final_answer
-    db.add(
-        ConversationMessage(
-            conversation_id=conv.id,
-            role="user",
-            content=user_text,
-            intent=parsed.intent,
-        )
+    add_conversation_message(
+        db,
+        conversation_id=conv.id,
+        role="user",
+        content=user_text,
+        intent=parsed.intent,
     )
-    db.add(
-        ConversationMessage(
-            conversation_id=conv.id,
-            role="assistant",
-            content=final_answer,
-            intent=parsed.intent,
-            teaching_style=parsed.teaching_style or conv.preferred_style,
-            sources_json=sources,
-            tools_used_json=tools_used,
-            validation_passed=val.passed,
-            latency_ms=latency_ms,
-        )
+    add_conversation_message(
+        db,
+        conversation_id=conv.id,
+        role="assistant",
+        content=final_answer,
+        intent=parsed.intent,
+        teaching_style=parsed.teaching_style or conv.preferred_style,
+        sources_json=sources,
+        tools_used_json=tools_used,
+        validation_passed=val.passed,
+        latency_ms=latency_ms,
     )
     db.commit()
 

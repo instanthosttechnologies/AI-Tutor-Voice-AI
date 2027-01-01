@@ -53,7 +53,7 @@ def test_mock_driver_full_lifecycle_async():
 def test_nova_driver_class_contract_offline():
     assert settings.USE_MOCK_VOICE is True
     assert settings.LIVE_TEST_APPROVED is False
-    assert settings.BEDROCK_MODEL_ID == "amazon.nova-2-5-sonic"
+    assert settings.BEDROCK_MODEL_ID == "amazon.nova-2-sonic-v1:0"
     assert isinstance(get_voice_driver(), MockTutorVoiceDriver)
     assert hasattr(AmazonNovaSonicDriver, "start_session")
     assert hasattr(AmazonNovaSonicDriver, "send_audio_chunk")

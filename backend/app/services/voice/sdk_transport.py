@@ -119,10 +119,31 @@ class BedrockSDKStreamTransport(BedrockStreamTransport):
 
         # Hard transport-level persistent safeguard gate: prevents direct driver/transport bypass
         from app.db.session import SessionLocal
-        from app.services.voice.persistent_safeguards import assert_active_reservation
+        policy_mode = str(getattr(settings, "VOICE_POLICY_MODE", "acceptance")).strip().lower()
         _db = SessionLocal()
         try:
-            assert_active_reservation(_db, session_id)
+            if policy_mode == "continuous":
+                from app.models.operating_usage import OperatingPolicyReservation
+                from app.services.voice.operating_policy import OperatingPolicyError
+                if not bool(getattr(settings, "OPERATING_POLICY_ENABLED", False)):
+                    raise OperatingPolicyError(
+                        "Direct AWS transport blocked: OPERATING_POLICY_ENABLED is False."
+                    )
+                op_row = (
+                    _db.query(OperatingPolicyReservation)
+                    .filter(
+                        OperatingPolicyReservation.session_id == session_id,
+                        OperatingPolicyReservation.status == "active",
+                    )
+                    .first()
+                )
+                if op_row is None:
+                    raise OperatingPolicyError(
+                        f"Direct AWS transport blocked: session '{session_id}' has no active operating policy reservation."
+                    )
+            else:
+                from app.services.voice.persistent_safeguards import assert_active_reservation
+                assert_active_reservation(_db, session_id)
         finally:
             _db.close()
 

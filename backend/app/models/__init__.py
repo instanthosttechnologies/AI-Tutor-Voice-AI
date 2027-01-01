@@ -25,6 +25,13 @@ from app.models.live_guard import (
     LiveAcceptanceRun,
     LiveAcceptanceSession,
 )
+from app.models.auth import (
+    AuthUser,
+    RefreshToken,
+    VoiceSessionOwnership,
+    WebSocketTicket,
+    AuthAuditEvent,
+)
 
 __all__ = [
     "Document",
@@ -48,4 +55,9 @@ __all__ = [
     "LearningProgress",
     "LiveAcceptanceRun",
     "LiveAcceptanceSession",
+    "AuthUser",
+    "RefreshToken",
+    "VoiceSessionOwnership",
+    "WebSocketTicket",
+    "AuthAuditEvent",
 ]

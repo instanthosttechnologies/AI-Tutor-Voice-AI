@@ -72,11 +72,11 @@ def test_nova_sonic_real_driver_selected_when_approved(monkeypatch):
         get_voice_driver()
     # With explicit authorized run bypass check mocked in test, returns real AmazonNovaSonicDriver
     from app.services.voice import persistent_safeguards as ps
-    monkeypatch.setattr(ps, "is_effective_mock_mode", lambda _db: False)
+    monkeypatch.setattr(ps, "is_effective_mock_mode", lambda _db, run_id=None: False)
     driver = get_voice_driver()
     assert isinstance(driver, AmazonNovaSonicDriver)
     assert driver.provider_name == "amazon_nova_sonic"
-    assert driver.model_id == "amazon.nova-2-5-sonic"
+    assert driver.model_id == "amazon.nova-2-sonic-v1:0"
 
 
 def test_nova_sonic_tool_specs_complete():

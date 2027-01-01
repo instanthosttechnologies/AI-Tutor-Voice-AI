@@ -1,0 +1,24 @@
+{
+  "session_id": "live_s1_852ea15f",
+  "run_id": "step08_3_live_acceptance",
+  "model_id": "amazon.nova-2-sonic-v1:0",
+  "region": "us-east-1",
+  "profile": "ai-tutor-novasonic",
+  "voice_id": "arjun",
+  "status": "failed",
+  "error": "The system encountered an unexpected error during processing. Try your request again. (Last sent event: textInput)",
+  "audio_bytes_out": 0,
+  "audio_duration_s": 0.0,
+  "first_event_ms": 1888.63,
+  "first_audio_ms": null,
+  "tool_calls": [],
+  "transcripts": [
+    {
+      "role": "user",
+      "is_final": true,
+      "len": 81,
+      "preview": "Explain preventive maintenance for trailer air suspension in two brief sentences."
+    }
+  ],
+  "elapsed_s": 2.45
+}

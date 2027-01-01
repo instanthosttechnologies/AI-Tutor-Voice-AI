@@ -1,0 +1,21 @@
+{
+  "session_id": "live_s085_hi_9ebd40c9",
+  "run_id": "step08_5_hindi_hinglish_live",
+  "attempt_number": 1,
+  "model_id": "amazon.nova-2-sonic-v1:0",
+  "region": "us-east-1",
+  "profile": "ai-tutor-novasonic",
+  "voice_id": "arjun",
+  "language": "hi-IN",
+  "input_method": "send_text_input (no native local Hindi SAPI TTS on Windows host)",
+  "prompt": "ट्रेलर एयर सस्पेंशन की नियमित जांच कैसे करनी चाहिए? कृपया संक्षिप्त और आसान हिंदी में बताइए।",
+  "status": "failed",
+  "error": "AttributeError: 'VoiceServerEvent' object has no attribute 'error_message'",
+  "audio_bytes_out": 0,
+  "audio_duration_s": 0.0,
+  "first_event_ms": 219.0,
+  "first_audio_ms": null,
+  "tool_calls": [],
+  "transcripts": [],
+  "elapsed_s": 0.74
+}

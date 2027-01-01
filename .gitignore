@@ -20,8 +20,25 @@ backend/storage/images/*
 backend/app/services/ingestion/jai_handbook_data.py
 backend/tests/test_local_handbook_suite.py
 
+# Avatar vendor repos, model weights, caches, private assets & generated videos
+avatar_engine/vendor/
+avatar_engine/weights/
+avatar_engine/assets/
+avatar_engine/generated/
+avatar_engine/.uv_cache/
+avatar_engine/.tmp/
+
 # Node / Next.js
 frontend/node_modules/
 frontend/.next/
 frontend/out/
 frontend/tsconfig.tsbuildinfo
+
+# Captured audio fixtures, archives, SQL dumps & verification ZIPs
+backend/storage/audio_fixtures/
+*.pcm
+*.wav
+*.sql
+*.zip
+docs/soak_test_*.jsonl
+docs/verification/

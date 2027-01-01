@@ -11,6 +11,8 @@ import hashlib
 import json
 import math
 import re
+import threading
+import time
 from typing import Iterable, List, Optional
 import numpy as np
 from app.core.config import settings
@@ -105,12 +107,24 @@ def _feature_hash(feature: str, dim: int) -> tuple[int, float]:
 
 
 _ST_MODEL_CACHE: dict[str, object] = {}
+_ST_INIT_LOCK = threading.Lock()
 
 
 class EmbeddingService:
     def __init__(self, provider: Optional[str] = None, dim: Optional[int] = None):
         self.provider = provider or settings.EMBEDDING_PROVIDER
         self.dim = dim or settings.EMBEDDING_DIM
+        self.is_warmed = False
+        self.warmup_ms: Optional[float] = None
+
+    def warm_up(self) -> float:
+        """Thread-safely initializes and warms up the configured embedding model once per worker."""
+        t0 = time.perf_counter()
+        _ = self.embed_text("trailer suspension warmup")
+        elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+        self.is_warmed = True
+        self.warmup_ms = elapsed_ms
+        return elapsed_ms
 
     @property
     def model_label(self) -> str:
@@ -130,8 +144,10 @@ class EmbeddingService:
     def _embed_sentence_transformer(self, text: str) -> List[float]:
         model_name = "paraphrase-multilingual-MiniLM-L12-v2"
         if model_name not in _ST_MODEL_CACHE:
-            from sentence_transformers import SentenceTransformer
-            _ST_MODEL_CACHE[model_name] = SentenceTransformer(model_name)
+            with _ST_INIT_LOCK:
+                if model_name not in _ST_MODEL_CACHE:
+                    from sentence_transformers import SentenceTransformer
+                    _ST_MODEL_CACHE[model_name] = SentenceTransformer(model_name, device="cpu")
         model = _ST_MODEL_CACHE[model_name]
         vec = model.encode(canonicalize_bilingual(text), normalize_embeddings=True)
         return [round(float(x), 6) for x in vec]

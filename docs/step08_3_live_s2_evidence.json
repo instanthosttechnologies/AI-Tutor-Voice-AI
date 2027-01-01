@@ -1,0 +1,40 @@
+{
+  "session_id": "live_s2_1bed1e44",
+  "run_id": "step08_3_live_acceptance",
+  "attempt_number": 2,
+  "model_id": "amazon.nova-2-sonic-v1:0",
+  "region": "us-east-1",
+  "profile": "ai-tutor-novasonic",
+  "voice_id": "arjun",
+  "status": "completed",
+  "error": null,
+  "audio_bytes_in": 256000,
+  "audio_bytes_out": 576000,
+  "audio_duration_s": 12.0,
+  "first_event_ms": 1675.9,
+  "first_audio_ms": 9423.17,
+  "tool_calls": [],
+  "transcripts": [
+    {
+      "role": "user",
+      "is_final": false,
+      "preview": "welcome to the ai technical tutor"
+    },
+    {
+      "role": "user",
+      "is_final": true,
+      "preview": "welcome to the ai technical tutor"
+    },
+    {
+      "role": "user",
+      "is_final": false,
+      "preview": "for trailer air suspension preventive maintenance in"
+    },
+    {
+      "role": "user",
+      "is_final": true,
+      "preview": "for trailer air suspension preventive maintenance in"
+    }
+  ],
+  "elapsed_s": 20.04
+}

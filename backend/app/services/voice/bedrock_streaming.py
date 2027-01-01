@@ -190,7 +190,7 @@ class BedrockNovaSonicSerializer:
     def serialize_prompt_start(
         prompt_name: str,
         tools: Optional[List[Dict[str, Any]]] = None,
-        voice_id: str = "matthew",
+        voice_id: str = "arjun",
         output_sample_rate: int = 24000,
     ) -> Dict[str, Any]:
         """Constructs the promptStart event containing voice settings and tool definitions."""
@@ -495,7 +495,15 @@ class BedrockNovaSonicParser:
         if "contentStart" in event_dict:
             content = event_dict.get("contentStart") or {}
             name = str(content.get("contentName") or "")
-            buffer_key = name or "__active__"
+            content_type = str(content.get("type") or "").strip().upper()
+            # Namespace unnamed buffers by content type so ASSISTANT AUDIO never
+            # clobbers an active ASSISTANT TEXT buffer when contentName is omitted.
+            if name:
+                buffer_key = name
+            elif content_type == "AUDIO":
+                buffer_key = "__active_audio__"
+            else:
+                buffer_key = "__active_text__"
             role = str(content.get("role") or "").lower()
             extra = content.get("additionalModelFields")
             gen_stage = ""
@@ -507,10 +515,6 @@ class BedrockNovaSonicParser:
             if isinstance(extra, dict):
                 gen_stage = str(extra.get("generationStage") or "").strip().upper()
             if role and content_roles is not None:
-                content_type = str(
-                    content.get("type") or ""
-                ).strip().upper()
-
                 ignored = (
                     gen_stage == "SPECULATIVE"
                     or (
@@ -558,8 +562,10 @@ class BedrockNovaSonicParser:
         if "textOutput" in event_dict:
             text_info = event_dict["textOutput"]
             content_name = str(text_info.get("contentName") or "")
-            buffer_key = content_name or "__active__"
+            buffer_key = content_name or "__active_text__"
             mapped_role = (content_roles or {}).get(buffer_key)
+            if mapped_role is None and not content_name:
+                mapped_role = (content_roles or {}).get("__active__")
             if mapped_role == "__speculative__":
                 return None
             raw_role = text_info.get("role") or mapped_role or "ASSISTANT"
@@ -640,19 +646,38 @@ class BedrockNovaSonicParser:
         if "contentEnd" in event_dict:
             content_end = event_dict.get("contentEnd") or {}
             content_type = str(content_end.get("type") or "").strip().upper()
-            if content_type and content_type != "TEXT":
-                return None
             content_name = str(content_end.get("contentName") or "")
-            buffer_key = content_name or "__active__"
-            role = (content_roles or {}).pop(
-                buffer_key, None
-            )
+            stop_reason = str(content_end.get("stopReason") or "").strip().upper()
+
+            if content_type and content_type != "TEXT":
+                audio_key = content_name or "__active_audio__"
+                if content_roles is not None:
+                    content_roles.pop(audio_key, None)
+                if content_type == "AUDIO" and "END_TURN" in stop_reason:
+                    return VoiceServerEvent(
+                        event_type=VoiceEventType.SESSION_WARNING,
+                        session_id=session_id,
+                        data={
+                            "turn_boundary": "audio_end_turn",
+                            "stop_reason": stop_reason,
+                            "content_type": "AUDIO",
+                            "turn_id": content_name or None,
+                        },
+                    )
+                return None
+
+            buffer_key = content_name or "__active_text__"
+            role = (content_roles or {}).pop(buffer_key, None)
+            if role is None and not content_name:
+                role = (content_roles or {}).pop("__active__", None)
 
             completed_text = (
                 transcript_buffers.pop(buffer_key, "")
                 if transcript_buffers is not None
                 else ""
             )
+            if not completed_text and not content_name and transcript_buffers is not None:
+                completed_text = transcript_buffers.pop("__active__", "")
 
             if not role or role == "__speculative__":
                 return None
@@ -662,13 +687,12 @@ class BedrockNovaSonicParser:
             if role not in {"assistant", "user", "customer"}:
                 return None
 
-            stop_reason = str(
-                content_end.get("stopReason") or ""
-            ).strip().upper()
-
             if "INTERRUPT" in stop_reason:
-                if role in {"user", "customer"} and transcript_buffers is not None:
-                    transcript_buffers.pop("__user_utterance__", None)
+                if transcript_buffers is not None:
+                    if role in {"user", "customer"}:
+                        transcript_buffers.pop("__user_utterance__", None)
+                    else:
+                        transcript_buffers.pop("__assistant_partial__", None)
                 return None
 
             if role in {"user", "customer"} and content_roles is not None:
@@ -680,19 +704,48 @@ class BedrockNovaSonicParser:
                     if buffered_u and not content_name:
                         completed_text = buffered_u
 
+            is_partial_turn = "PARTIAL" in stop_reason and role == "assistant"
+            if role == "assistant" and transcript_buffers is not None:
+                prev_partial = str(transcript_buffers.get("__assistant_partial__", "") or "")
+                curr_text = str(completed_text or "")
+                if is_partial_turn:
+                    # Emit non-final partial turn update and preserve cumulative buffer
+                    # so a later END_TURN can reconcile without duplicate text.
+                    if not prev_partial:
+                        reconciled = curr_text
+                    elif curr_text.startswith(prev_partial):
+                        reconciled = curr_text
+                    elif curr_text and not prev_partial.endswith(curr_text):
+                        reconciled = f"{prev_partial.rstrip()} {curr_text.lstrip()}".strip()
+                    else:
+                        reconciled = prev_partial
+                    transcript_buffers["__assistant_partial__"] = reconciled
+                    completed_text = reconciled
+                else:
+                    transcript_buffers.pop("__assistant_partial__", None)
+                    if prev_partial and not curr_text.strip():
+                        completed_text = prev_partial
+                    elif prev_partial and curr_text and not curr_text.startswith(prev_partial) and prev_partial not in curr_text:
+                        completed_text = f"{prev_partial.rstrip()} {curr_text.lstrip()}".strip()
+
             if (
                 transcript_buffers is not None
-                and not completed_text.strip()
+                and not str(completed_text or "").strip()
             ):
                 return None
 
             return VoiceServerEvent(
                 event_type=VoiceEventType.TRANSCRIPT_DELTA,
                 session_id=session_id,
+                data={
+                    "stop_reason": stop_reason,
+                    "partial_turn": is_partial_turn,
+                    "turn_complete": (not is_partial_turn and "END_TURN" in stop_reason),
+                },
                 transcript_payload=TranscriptDeltaPayload(
                     role="user" if role == "customer" else role,
                     delta=completed_text,
-                    is_final=True,
+                    is_final=not is_partial_turn,
                     turn_id=content_name or None,
                 ),
             )

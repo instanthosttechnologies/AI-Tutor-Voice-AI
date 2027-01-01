@@ -1,0 +1,119 @@
+{
+  "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+  "url": "http://localhost:3005/",
+  "timestamp": "2026-12-31T18:57:09+0530",
+  "idle_diag": {
+    "ts": 1453.5,
+    "state": "IDLE",
+    "audioLevel": 0,
+    "mouthOpen": 0,
+    "mouthScaleX": 0.8,
+    "mouthScaleY": 0.2,
+    "mode": "amplitude_energy",
+    "viseme": "sil"
+  },
+  "raf_fps": 60.59,
+  "raf_dt_ms_stats": {
+    "count": 91,
+    "min": 2.0,
+    "max": 16.8,
+    "mean": 16.5044,
+    "median": 16.7,
+    "p95": 16.8
+  },
+  "listening_mouth_closed_all": true,
+  "listening_sample_first": {
+    "ts": 4491.699999999255,
+    "state": "LISTENING",
+    "audioLevel": 0,
+    "mouthOpen": 0,
+    "mouthScaleX": 0.8,
+    "mouthScaleY": 0.2,
+    "mode": "amplitude_energy",
+    "viseme": "sil"
+  },
+  "paused_diag": {
+    "ts": 6192.300000000745,
+    "state": "PAUSED",
+    "audioLevel": 0,
+    "mouthOpen": 0,
+    "mouthScaleX": 0.8,
+    "mouthScaleY": 0.2,
+    "mode": "amplitude_energy",
+    "viseme": "sil"
+  },
+  "resumed_diag": {
+    "ts": 6491.599999997765,
+    "state": "LISTENING",
+    "audioLevel": 0,
+    "mouthOpen": 0,
+    "mouthScaleX": 0.8,
+    "mouthScaleY": 0.2,
+    "mode": "amplitude_energy",
+    "viseme": "sil"
+  },
+  "ended_diag": {
+    "ts": 6924.599999997765,
+    "state": "IDLE",
+    "audioLevel": 0,
+    "mouthOpen": 0,
+    "mouthScaleX": 0.8,
+    "mouthScaleY": 0.2,
+    "mode": "amplitude_energy",
+    "viseme": "sil"
+  },
+  "offline_webaudio_replays": {
+    "live_s2_arjun_24k.pcm": {
+      "mode": "offline_webaudio_replay",
+      "duration_s": 12,
+      "sample_rate": 24000,
+      "clock_progressed": true,
+      "first_speech_ms": 635.1,
+      "last_speech_ms": 4500.9,
+      "rms_stats": {
+        "count": 150,
+        "min": 0,
+        "max": 0.6511,
+        "mean": 0.1915,
+        "median": 0.1502,
+        "p95": 0.4985
+      },
+      "mouth_open_stats": {
+        "count": 150,
+        "min": 0,
+        "max": 1,
+        "mean": 0.3004,
+        "median": 0.2082,
+        "p95": 0.8781
+      },
+      "active_frames": 105,
+      "silence_frames": 45
+    },
+    "live_s085_multi_arjun_24k.pcm": {
+      "mode": "offline_webaudio_replay",
+      "duration_s": 5.4,
+      "sample_rate": 24000,
+      "clock_progressed": true,
+      "first_speech_ms": 91.2,
+      "last_speech_ms": 4442,
+      "rms_stats": {
+        "count": 150,
+        "min": 0,
+        "max": 0.5741,
+        "mean": 0.154,
+        "median": 0.1369,
+        "p95": 0.4121
+      },
+      "mouth_open_stats": {
+        "count": 150,
+        "min": 0,
+        "max": 1,
+        "mean": 0.232,
+        "median": 0.1862,
+        "p95": 0.6987
+      },
+      "active_frames": 100,
+      "silence_frames": 50
+    }
+  }
+}

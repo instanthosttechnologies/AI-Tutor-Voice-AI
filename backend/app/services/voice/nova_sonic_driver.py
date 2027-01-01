@@ -546,7 +546,9 @@ class AmazonNovaSonicDriver(VoiceDriver):
                             "promptName": prompt_name,
                             "contentName": content_name,
                             "type": "TEXT",
+                            "interactive": False,
                             "role": "USER",
+                            "textInputConfiguration": {"mediaType": "text/plain"},
                         }
                     }
                 })

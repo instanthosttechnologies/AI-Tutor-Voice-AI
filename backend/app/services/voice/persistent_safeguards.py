@@ -157,6 +157,13 @@ def mark_session_active(db: Session, session_id: str) -> None:
     sess = db.query(LiveAcceptanceSession).filter(LiveAcceptanceSession.session_id == session_id).first()
     if sess is None:
         raise LiveSafeguardError(f"No safeguard reservation found for session '{session_id}'.")
+    # Idempotent: assert_active_reservation() in sdk_transport atomically promotes reserved -> active.
+    if sess.status == "active":
+        return
+    if sess.status != "reserved":
+        raise LiveSafeguardError(
+            f"Cannot mark session '{session_id}' active from status '{sess.status}'."
+        )
     run = _lock_run_query(db, sess.run_id).first()
     sess.status = "active"
     sess.started_at = _utc_now()

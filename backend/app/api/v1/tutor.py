@@ -9,14 +9,18 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from app.api.dependencies.auth import get_auth_user_if_enabled
 from app.core.config import settings
 from app.db.session import get_db
+from app.models.auth import AuthUser
 from app.models.handbook import Document, KnowledgeChunk, Product, TorqueSpecification
 from app.models.tutor import Conversation, ConversationMessage, LearningProgress
+from app.services.auth_service import ensure_session_ownership
 from app.services.ingestion.pdf_pipeline import ingest_pdf_document
 from app.services.rag.embeddings import embedding_service
 from app.services.tutor import tools
 from app.services.tutor.engine import process_tutor_turn
+from app.services.tutor.transcript_crypto import read_message_content
 from app.services.voice.languages import list_languages
 
 router = APIRouter()
@@ -44,6 +48,8 @@ def health(db: Session = Depends(get_db)):
         "database_dialect": db.bind.dialect.name if db.bind else "unknown",
         "embedding_provider": embedding_service.provider,
         "embedding_model": embedding_service.model_label,
+        "embedding_warmed": embedding_service.is_warmed,
+        "embedding_warmup_ms": embedding_service.warmup_ms,
         "voice_mode": "mock" if settings.USE_MOCK_VOICE else "nova_sonic",
         "bedrock_model_id": settings.BEDROCK_MODEL_ID,
         "products": db.query(Product).count(),
@@ -130,13 +136,31 @@ def get_conflicts(db: Session = Depends(get_db)):
 
 
 @router.post("/tutor/chat")
-def tutor_chat(req: ChatRequest, db: Session = Depends(get_db)):
+def tutor_chat(
+    req: ChatRequest,
+    db: Session = Depends(get_db),
+    current_user: Optional[AuthUser] = Depends(get_auth_user_if_enabled),
+):
     sid = req.session_id or f"session-{uuid.uuid4().hex[:12]}"
+    if current_user is not None:
+        try:
+            ensure_session_ownership(db, current_user, session_id=sid)
+        except PermissionError:
+            raise HTTPException(status_code=403, detail="Session access denied.")
     return process_tutor_turn(db, session_id=sid, user_text=req.message, language=req.language, mode=req.mode)
 
 
 @router.get("/tutor/session/{session_id}")
-def get_session(session_id: str, db: Session = Depends(get_db)):
+def get_session(
+    session_id: str,
+    db: Session = Depends(get_db),
+    current_user: Optional[AuthUser] = Depends(get_auth_user_if_enabled),
+):
+    if current_user is not None:
+        try:
+            ensure_session_ownership(db, current_user, session_id=session_id)
+        except PermissionError:
+            raise HTTPException(status_code=403, detail="Session access denied.")
     conv = db.query(Conversation).filter(Conversation.session_id == session_id).first()
     if not conv:
         return {"session_id": session_id, "messages": [], "progress": []}
@@ -157,7 +181,7 @@ def get_session(session_id: str, db: Session = Depends(get_db)):
         "messages": [
             {
                 "role": m.role,
-                "content": m.content,
+                "content": read_message_content(db, m),
                 "intent": m.intent,
                 "sources": m.sources_json or [],
                 "tools_used": m.tools_used_json or [],
@@ -181,7 +205,16 @@ def get_session(session_id: str, db: Session = Depends(get_db)):
 
 
 @router.post("/tutor/session/{session_id}/reset")
-def reset_session(session_id: str, db: Session = Depends(get_db)):
+def reset_session(
+    session_id: str,
+    db: Session = Depends(get_db),
+    current_user: Optional[AuthUser] = Depends(get_auth_user_if_enabled),
+):
+    if current_user is not None:
+        try:
+            ensure_session_ownership(db, current_user, session_id=session_id)
+        except PermissionError:
+            raise HTTPException(status_code=403, detail="Session access denied.")
     conv = db.query(Conversation).filter(Conversation.session_id == session_id).first()
     if conv:
         db.delete(conv)
@@ -195,12 +228,30 @@ def get_question(product: Optional[str] = None, topic: Optional[str] = None, db:
 
 
 @router.post("/assessment/evaluate")
-def evaluate_answer(req: EvalRequest, db: Session = Depends(get_db)):
+def evaluate_answer(
+    req: EvalRequest,
+    db: Session = Depends(get_db),
+    current_user: Optional[AuthUser] = Depends(get_auth_user_if_enabled),
+):
+    if current_user is not None:
+        try:
+            ensure_session_ownership(db, current_user, session_id=req.session_id)
+        except PermissionError:
+            raise HTTPException(status_code=403, detail="Session access denied.")
     return tools.evaluate_training_answer(db, req.session_id, req.question_id, req.answer, language=req.language or "en-IN")
 
 
 @router.get("/progress/{session_id}")
-def get_progress(session_id: str, db: Session = Depends(get_db)):
+def get_progress(
+    session_id: str,
+    db: Session = Depends(get_db),
+    current_user: Optional[AuthUser] = Depends(get_auth_user_if_enabled),
+):
+    if current_user is not None:
+        try:
+            ensure_session_ownership(db, current_user, session_id=session_id)
+        except PermissionError:
+            raise HTTPException(status_code=403, detail="Session access denied.")
     rows = db.query(LearningProgress).filter(LearningProgress.session_id == session_id).all()
     return {
         "session_id": session_id,
@@ -223,7 +274,19 @@ MAX_UPLOAD_BYTES = 50 * 1024 * 1024  # 50 MB safety cap
 
 
 @router.post("/documents/upload")
-def upload_document(file: UploadFile = File(...), version: str = "uploaded", db: Session = Depends(get_db)):
+def upload_document(
+    file: UploadFile = File(...),
+    version: str = "uploaded",
+    db: Session = Depends(get_db),
+    current_user: Optional[AuthUser] = Depends(get_auth_user_if_enabled),
+):
+    # Fail-closed: ordinary authenticated tutor users cannot mutate the shared
+    # knowledge base when AUTH_ENABLED=true. Use offline admin CLI ingestion instead.
+    if settings.AUTH_ENABLED:
+        raise HTTPException(
+            status_code=403,
+            detail="Document upload is restricted while AUTH_ENABLED=true. Use offline administrator ingestion.",
+        )
     raw_name = Path(file.filename or "").name
     if not raw_name or ".." in raw_name or not raw_name.lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Only valid PDF files are supported.")

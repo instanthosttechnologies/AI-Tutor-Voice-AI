@@ -264,13 +264,28 @@ def test_db():
 
 @pytest.fixture(scope="module")
 def client(test_db):
+    import app.api.v1.voice_ws as voice_ws_mod
+
+    class _NoCloseSession:
+        def __init__(self, session):
+            self._s = session
+        def __getattr__(self, name):
+            return getattr(self._s, name)
+        def close(self):
+            pass
+
     def _override_db():
         yield test_db
 
+    orig_session_local = voice_ws_mod.SessionLocal
+    voice_ws_mod.SessionLocal = lambda: _NoCloseSession(test_db)
     app.dependency_overrides[get_db] = _override_db
-    with TestClient(app) as c:
-        yield c
-    app.dependency_overrides.clear()
+    try:
+        with TestClient(app) as c:
+            yield c
+    finally:
+        voice_ws_mod.SessionLocal = orig_session_local
+        app.dependency_overrides.clear()
 
 
 def test_product_sequence_exact(test_db):

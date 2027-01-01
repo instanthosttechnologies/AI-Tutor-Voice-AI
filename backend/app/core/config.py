@@ -47,7 +47,7 @@ class Settings(BaseSettings):
     AWS_SECRET_ACCESS_KEY: Optional[str] = None
     AWS_SESSION_TOKEN: Optional[str] = None
 
-    NOVA_SONIC_VOICE_ID: str = "matthew"
+    NOVA_SONIC_VOICE_ID: str = "arjun"
     NOVA_SONIC_TEMPERATURE: float = 0.6
     NOVA_SONIC_TOP_P: float = 0.9
     NOVA_SONIC_MAX_TOKENS: int = 1024
@@ -58,6 +58,15 @@ class Settings(BaseSettings):
     AWS_BEDROCK_STREAM_MAX_DURATION_SECONDS: int = 360
     MAX_STREAM_RENEWALS: int = 20
 
+    # Step 08.9 Continuous Operating Policy (separate from locked 2-attempt test ledgers)
+    VOICE_POLICY_MODE: str = "acceptance"  # acceptance | continuous
+    OPERATING_POLICY_ENABLED: bool = False
+    OPERATING_MAX_CONCURRENT_SESSIONS: int = 5
+    OPERATING_MAX_SESSION_SECONDS: int = 300
+    OPERATING_IDLE_TIMEOUT_SECONDS: int = 60
+    OPERATING_DAILY_BUDGET_USD: float = 0.50
+    OPERATING_MONTHLY_BUDGET_USD: float = 5.00
+
     DEFAULT_LANGUAGE: str = "en-IN"
     HANDBOOK_DISPLAY_NAME: str = "Technical Handbook"
     SUPPORT_PHONE: str = ""
@@ -67,6 +76,22 @@ class Settings(BaseSettings):
     UPLOAD_DIR: str = str(BACKEND_DIR / "storage" / "uploads")
     IMAGE_STORAGE_DIR: str = str(BACKEND_DIR / "storage" / "images")
     LOG_DIR: str = str(BACKEND_DIR / "logs")
+
+    # Step 07 Authentication, Authorization & Transcript Encryption
+    # AUTH_ENABLED defaults to False strictly for existing local offline test compatibility;
+    # production deployments MUST set AUTH_ENABLED=true with unique env secrets.
+    AUTH_ENABLED: bool = False
+    JWT_SECRET_KEY: Optional[str] = None
+    JWT_ALGORITHM: str = "HS256"
+    JWT_ISSUER: str = "ai-tutor-voice-ai"
+    JWT_AUDIENCE: str = "ai-tutor-clients"
+    JWT_ACCESS_TTL_MINUTES: int = 15
+    REFRESH_TOKEN_TTL_DAYS: int = 7
+    WS_TICKET_TTL_SECONDS: int = 30
+    AUTH_LOGIN_RATE_LIMIT_PER_MIN: int = 10
+    ENCRYPTION_MASTER_KEY: Optional[str] = None
+    ENCRYPTION_KEY_VERSION: str = "v1"
+    SECURE_COOKIES: bool = False
 
     @property
     def is_postgres(self) -> bool:
